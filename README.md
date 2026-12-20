@@ -27,7 +27,7 @@ A mod is code that runs inside Claude Code with your permissions. This one is sm
 
 | Feature | Name in `/deck` | Behavior |
 |---|---|---|
-| Subagent router | `router` | Tells the main model to give smaller work to Haiku or Sonnet subagents. Asks you before one runs on a smaller model. |
+| Subagent router | `router` | Tells the main model to give smaller work to Haiku or Sonnet subagents. For a multi-step task it first says what it will delegate and what it keeps. Asks you before one runs on a smaller model. |
 | 5-hour limit meter | `limit` | Percentage left and reset time, after the first reply. Needs a plan that reports this limit. |
 | Context meter | `context` | Tokens used out of the window size, with a Compact button. |
 | Done notification | `notify` | A desktop notification when a turn finishes. |
