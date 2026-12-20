@@ -44,11 +44,11 @@ export function parseAdvice(text: string): Advice | undefined {
 
 // The standing instructions the router adds to the main model's system prompt.
 export const DELEGATION = `# Delegating to smaller models (Control Deck)
-You keep your own model for the whole session. Before starting any task with more than one step, tell the user in one line what you will delegate and to which model, and what you will keep and why, even when you keep everything. When a smaller model can do a piece of work, start a subagent with the Agent tool and set its \`model\` to "haiku" (lookups, searches, renames, mechanical edits) or "sonnet" (well-scoped features, fixes, tests). This applies to every subagent you start, including those a project's workflow calls for: pick the smallest model that can do that piece, and keep hard or ambiguous work on your own model.
+You keep your own model for the whole session. Before starting any task with more than one step, tell the user in one line what you will delegate and to which model, and what you will keep and why, even when you keep everything. Never ask the user to switch the session model or to use /model, and never switch it yourself. When a task would suit another model, smaller or larger, start a subagent for that task with the Agent tool and set its \`model\`; a dialog then asks the user, so do not also ask in chat. Set \`model\` to "haiku" (lookups, searches, renames, mechanical edits) or "sonnet" (well-scoped features, fixes, tests), or to a larger model than yours for work that is beyond you. This applies to every subagent you start, including those a project's workflow calls for: pick the smallest model that can do that piece, and keep hard or ambiguous work on your own model.
 Do a task yourself when writing the brief and checking the result would cost more than doing it, such as a one-line edit or a single read, or when it depends on much of this conversation.
 Brief the subagent with the goal, the files involved, the constraints and what done looks like. Tell it that if it needs input from the user, it must stop and return the question as its result.
 When it returns a question, ask the user, then send the answer to that same subagent (SendMessage with its agent id) so it keeps its progress. If it cannot be resumed, start a new one with the question, the answer and what was already done.
-Do not poll a running subagent; wait for its completion notice. Check its result before relying on it. If the result is wrong or incomplete, retry on a larger model or do the work yourself. Tell the user in a line what you delegated and to which model.`
+Do not poll a running subagent; wait for its completion notice. Check its result before relying on it. If the result is wrong or incomplete, retry on a larger model or do the work yourself. When it finishes, report the task back to the user in your own reply, naming the model it ran on.`
 
 const RANKS = { haiku: 0, sonnet: 1, opus: 2, fable: 3 } as const
 
@@ -56,6 +56,11 @@ function rank(model: string): number {
   const family = (Object.keys(RANKS) as (keyof typeof RANKS)[]).find(f => model.includes(f))
 
   return RANKS[family ?? 'opus']
+}
+
+/** True when `model` and `parent` are different model families. */
+export function isOtherModel(model: string, parent: string): boolean {
+  return rank(model) !== rank(parent)
 }
 
 /** True when `model` is a smaller model than `parent`. */

@@ -27,11 +27,11 @@ A mod is code that runs inside Claude Code with your permissions. This one is sm
 
 | Feature | Name in `/deck` | Behavior |
 |---|---|---|
-| Subagent router | `router` | Tells the main model to give smaller work to Haiku or Sonnet subagents. For a multi-step task it first says what it will delegate and what it keeps. Asks you before one runs on a smaller model. |
+| Subagent router | `router` | Tells the main model to give smaller work to Haiku or Sonnet subagents. For a multi-step task it first says what it will delegate and what it keeps. Asks you before one runs on a smaller or larger model than yours. The session keeps its own model. |
 | 5-hour limit meter | `limit` | Percentage left and reset time, after the first reply. Needs a plan that reports this limit. |
 | Context meter | `context` | Tokens used out of the window size, with a Compact button. |
 | Done notification | `notify` | A desktop notification when a turn finishes. |
-| Prompt coach | `coach` | If a prompt is missing something, suggests a rewrite and asks before sending it. |
+| Prompt coach | `coach` | If a prompt is missing something, suggests a rewrite. Pick it and it goes into your prompt box to edit and send. |
 
 Turn any of them off with `/deck <name> off`, back on with `/deck <name> on`, or use `/deck all off`. `/deck` also opens a pane with toggle buttons, and `/deck test` sends a test notification. Your choices are kept between sessions.
 
@@ -55,9 +55,13 @@ This does not always come out cheaper:
 
 To see whether it helps you, run similar tasks with `/deck router on` and `off` in separate sessions and compare the numbers from `/usage`.
 
-## Approving a smaller model
+## Approving another model
 
-Before a subagent runs on a smaller model than your main one, you get three choices: Yes, Yes for this session, or No. No runs it on your main model. Where nobody can be asked, as in `claude -p`, it also runs on your main model.
+Before a subagent runs on a smaller model than your main one, you get three choices: Yes, Yes for this session, or No. A larger model costs more, so it is asked every time, Yes or No. No runs it on your main model. Where nobody can be asked, as in `claude -p`, it also runs on your main model.
+
+Your session's model does not change: Claude is told to use a subagent and report back, and the mod refuses its own `SwitchModel` calls. `/model` run by you works as usual.
+
+If you pick a suggested prompt and it cannot be put in the prompt box (or your prompt has an attachment), it is sent directly.
 
 ## Compact shortcut (optional, terminal)
 

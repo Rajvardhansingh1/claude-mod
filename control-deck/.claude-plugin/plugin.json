@@ -1,6 +1,6 @@
 {
   "name": "control-deck",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Subagent model router, 5-hour limit meter, context meter, done notifications and prompt coach, each with a toggle",
   "author": { "name": "Rajvardhansingh1" },
   "license": "MIT",

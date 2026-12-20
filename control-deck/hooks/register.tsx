@@ -8,6 +8,7 @@ import {
   SCHEMA,
   SYSTEM,
   contextText,
+  isOtherModel,
   isSmaller,
   limitText,
   parseAdvice,
@@ -21,6 +22,7 @@ let shownSettings: Settings = DEFAULTS
 let shownMeters: Meters = {}
 
 // Running subagents by id, and whether smaller models are approved until /clear.
+// A larger model costs more, so it is asked for every time.
 const running = new Map<string, string>()
 let isApprovedForSession = false
 // Agent calls kept on the main model, by tool_use_id, so the model can be told.
@@ -128,25 +130,32 @@ async function ask($: EngineInterface, question: string, options: string[]) {
 }
 
 // True when the person lets a subagent run on `model`. With no one to ask, no.
-async function isApproved($: EngineInterface, model: string, task: string): Promise<boolean> {
-  if (isApprovedForSession) {
+async function isApproved(
+  $: EngineInterface,
+  model: string,
+  task: string,
+  isLess: boolean,
+): Promise<boolean> {
+  if (isLess && isApprovedForSession) {
     return true
   }
 
-  const answer = await ask($, `Run "${task}" on a ${model} subagent?`, [
-    'Yes',
-    'Yes for this session',
-    'No',
-  ])
-  isApprovedForSession = answer === 'Yes for this session'
+  const options = isLess ? ['Yes', 'Yes for this session', 'No'] : ['Yes', 'No']
+  const answer = await ask($, `Run "${task}" on a ${model} subagent?`, options)
 
-  return isApprovedForSession || answer === 'Yes'
+  if (answer === 'Yes for this session') {
+    isApprovedForSession = true
+  }
+
+  return answer === 'Yes' || answer === 'Yes for this session'
 }
 
 export const register: Register = on => {
   let folder = ''
   // The delegation instructions go in once; a compaction or /clear drops them.
   let isBriefed = false
+  // Set while a suggested prompt waits in the box, so it is not coached again.
+  let isSuggestionFilled = false
 
   on('session.start', async ($, e, next) => {
     folder = e.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
@@ -205,22 +214,30 @@ export const register: Register = on => {
     const settings = await loadSettings($)
     let context = e.context
 
-    if (settings.router && !isBriefed) {
+    const isBriefing = settings.router && !isBriefed
+
+    if (isBriefing) {
       context = [...(context ?? []), DELEGATION]
-      isBriefed = true
     }
 
-    const briefed = { ...e, context }
+    // Marked only here: a prompt held back below never reaches the model.
+    const send = (text: string) => {
+      isBriefed ||= isBriefing
+
+      return next({ ...e, context, text })
+    }
+    const isSuggestion = isSuggestionFilled
+    isSuggestionFilled = false
 
     // Short replies ("yes", "continue") are follow-ups, not new tasks.
-    if (!settings.coach || e.text.trim().length < 25) {
-      return next(briefed)
+    if (isSuggestion || !settings.coach || e.text.trim().length < 25) {
+      return send(e.text)
     }
 
     const advice = await analyze($, e.text)
 
     if (!advice) {
-      return next(briefed)
+      return send(e.text)
     }
 
     let text = e.text
@@ -233,11 +250,20 @@ export const register: Register = on => {
       )
 
       if (answer === 'Use suggestion') {
+        // Holding the prompt back would lose what is attached to it.
+        if (!e.attachments?.length && (await $.prompt.fill({ text: advice.improved })).isFilled) {
+          isSuggestionFilled = true
+
+          return {
+            drop: `Tip: ${advice.tip}\nThe suggested prompt is in your prompt box. Edit it if you like, then press Enter.`,
+          }
+        }
+
         text = advice.improved
       }
     }
 
-    return next({ ...briefed, text })
+    return send(text)
   })
 
   on('session.compact', ($, e, next) => {
@@ -248,11 +274,16 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     let model = e.model
-    const isDownsized = !e.fork && !e.resume && model !== undefined && isSmaller(model, e.parentModel)
+    const isSwitched =
+      !e.fork && !e.resume && model !== undefined && isOtherModel(model, e.parentModel)
 
-    if (isDownsized && (await loadSettings($)).router && !(await isApproved($, model!, e.description))) {
-      model = e.parentModel
-      keptOnMain.add(e.tool_use_id)
+    if (isSwitched && (await loadSettings($)).router) {
+      const isLess = isSmaller(model!, e.parentModel)
+
+      if (!(await isApproved($, model!, e.description, isLess))) {
+        model = e.parentModel
+        keptOnMain.add(e.tool_use_id)
+      }
     }
 
     const started = await next({ ...e, model })
@@ -272,14 +303,26 @@ export const register: Register = on => {
       return ran
     }
 
-    const note = 'Control Deck: a smaller model was not approved, so this subagent runs on your own model.'
+    const note = 'Control Deck: the other model was not approved, so this subagent runs on your own model.'
 
     return { ...ran, context: [...(ran.context ?? []), note] }
+  })
+
+  // The session keeps the model the person chose.
+  on('tool.call', { tool: 'SwitchModel' }, async ($, e, next) => {
+    if (e.agentId !== undefined || e.model === undefined || !(await loadSettings($)).router) {
+      return next(e)
+    }
+
+    return {
+      deny: 'Control Deck: the session keeps its model. Run the task in an Agent subagent with that model instead.',
+    }
   })
 
   on('session.end', ($, e, next) => {
     running.clear()
     isBriefed = false
+    isSuggestionFilled = false
     isApprovedForSession = false
 
     return next(e)
