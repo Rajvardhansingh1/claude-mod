@@ -1,0 +1,5 @@
+{
+  "name": "claudemod",
+  "owner": { "name": "local" },
+  "plugins": [{ "name": "control-deck", "source": "./control-deck" }]
+}
